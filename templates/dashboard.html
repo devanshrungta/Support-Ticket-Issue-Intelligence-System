@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Signal{% endblock %}
+
+{% block content %}
+
+<!-- ── HERO STATS BAR ──────────────────────────────────────────── -->
+<section class="stats-bar">
+  <div class="stat-card">
+    <div class="stat-label">Total Tickets</div>
+    <div class="stat-value" id="stat-total">{{ total_tickets | default(0) }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Active Clusters</div>
+    <div class="stat-value accent-blue" id="stat-clusters">{{ active_clusters | default(0) }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Increasing Issues</div>
+    <div class="stat-value accent-red" id="stat-increasing">{{ increasing_issues | default(0) }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Unassigned</div>
+    <div class="stat-value accent-dim" id="stat-unassigned">{{ unassigned_tickets | default(0) }}</div>
+  </div>
+</section>
+
+<!-- ── MAIN GRID ─────────────────────────────────────────────────── -->
+<div class="grid-layout">
+
+  <!-- LEFT: Cluster list -->
+  <section class="panel panel--clusters">
+    <header class="panel-header">
+      <h2 class="panel-title">Issue Clusters</h2>
+      <div class="panel-controls">
+        <select id="category-filter" class="mini-select">
+          <option value="">All Categories</option>
+          {% for cat, cnt in categories %}
+            <option value="{{ cat }}">{{ cat }} ({{ cnt }})</option>
+          {% endfor %}
+        </select>
+      </div>
+    </header>
+
+    <div class="cluster-list" id="cluster-list">
+      {% for c in clusters %}
+      <article class="cluster-row {% if c.trend == 'increasing' %}cluster-row--alert{% endif %}"
+               data-cluster-id="{{ c.id }}"
+               data-category="{{ c.category }}"
+               onclick="selectCluster({{ c.id }})">
+
+        <div class="cluster-rank">{{ loop.index }}</div>
+
+        <div class="cluster-info">
+          <div class="cluster-name">{{ c.name }}</div>
+          <div class="cluster-meta">
+            <span class="tag tag--{{ c.category | lower | replace(' ', '-') }}">{{ c.category }}</span>
+          </div>
+        </div>
+
+        <div class="cluster-stats">
+          <div class="cluster-count">{{ c.ticket_count }}</div>
+          <div class="trend-badge trend-badge--{{ c.trend }}">
+            {% if c.trend == 'increasing' %}⬆{% elif c.trend == 'decreasing' %}⬇{% elif c.trend == 'new' %}★{% else %}→{% endif %}
+            <span class="trend-label">{{ c.trend | capitalize }}</span>
+            {% if c.pct_change != 0 %}
+              <span class="trend-pct">{{ '%+.0f' | format(c.pct_change) }}%</span>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+      {% else %}
+        <div class="empty-state">
+          <p>No clusters yet. <a href="{{ url_for('main.ingest') }}">Ingest tickets</a> to get started.</p>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- RIGHT: Detail panel -->
+  <section class="panel panel--detail" id="detail-panel">
+    <div class="detail-empty" id="detail-empty">
+      <div class="detail-empty-icon">⬡</div>
+      <p>Select a cluster to explore its tickets and trend data.</p>
+    </div>
+
+    <div class="detail-content" id="detail-content" style="display:none">
+
+      <!-- Cluster header -->
+      <div class="detail-header" id="detail-header">
+        <div>
+          <h2 class="detail-title" id="detail-name"></h2>
+          <p class="detail-desc" id="detail-desc"></p>
+        </div>
+        <a class="btn-outline" id="detail-view-all" href="#">View All →</a>
+      </div>
+
+      <!-- Trend strip -->
+      <div class="trend-strip" id="detail-trend-strip">
+        <div class="trend-window">
+          <div class="tw-label">Previous 24h</div>
+          <div class="tw-count" id="detail-prev-count">—</div>
+        </div>
+        <div class="trend-arrow" id="detail-trend-arrow">→</div>
+        <div class="trend-window">
+          <div class="tw-label">Current 24h</div>
+          <div class="tw-count" id="detail-cur-count">—</div>
+        </div>
+        <div class="trend-badge-large" id="detail-trend-badge">
+          <span id="detail-trend-icon"></span>
+          <span id="detail-trend-label"></span>
+          <span id="detail-trend-pct"></span>
+        </div>
+      </div>
+
+      <!-- Keywords -->
+      <div class="keywords-bar" id="detail-keywords"></div>
+
+      <!-- Example tickets -->
+      <h3 class="section-label">Example Tickets</h3>
+      <div class="ticket-list" id="detail-tickets">
+        <div class="loading-spinner">Loading…</div>
+      </div>
+
+    </div>
+  </section>
+
+</div>
+
+<!-- ── SECONDARY CHARTS ROW ──────────────────────────────────────── -->
+<div class="charts-row">
+
+  <!-- Trend overview -->
+  <section class="panel panel--sm">
+    <h3 class="panel-title">Trend Overview</h3>
+    <div class="trend-overview">
+      <div class="to-item to-item--increasing">
+        <span class="to-icon">⬆</span>
+        <span class="to-count">{{ trend_counts.increasing }}</span>
+        <span class="to-label">Increasing</span>
+      </div>
+      <div class="to-item to-item--stable">
+        <span class="to-icon">→</span>
+        <span class="to-count">{{ trend_counts.stable }}</span>
+        <span class="to-label">Stable</span>
+      </div>
+      <div class="to-item to-item--decreasing">
+        <span class="to-icon">⬇</span>
+        <span class="to-count">{{ trend_counts.decreasing }}</span>
+        <span class="to-label">Decreasing</span>
+      </div>
+      <div class="to-item to-item--new">
+        <span class="to-icon">★</span>
+        <span class="to-count">{{ trend_counts.new }}</span>
+        <span class="to-label">New</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Category breakdown -->
+  <section class="panel panel--sm">
+    <h3 class="panel-title">By Category</h3>
+    <div class="bar-chart" id="category-chart">
+      {% set max_cat = categories[0][1] if categories else 1 %}
+      {% for cat, cnt in categories %}
+        <div class="bar-row">
+          <span class="bar-label">{{ cat }}</span>
+          <div class="bar-track">
+            <div class="bar-fill bar-fill--{{ cat | lower | replace(' ', '-') }}" style="width: {{ (cnt / max_cat * 100) | round }}%"></div>
+          </div>
+          <span class="bar-count">{{ cnt }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- Priority breakdown -->
+  <section class="panel panel--sm">
+    <h3 class="panel-title">By Priority</h3>
+    <div class="bar-chart">
+      {% set max_pri = priorities[0].count if priorities else 1 %}
+      {% for p in priorities %}
+        <div class="bar-row">
+          <span class="bar-label">{{ p.priority }}</span>
+          <div class="bar-track">
+            <div class="bar-fill bar-fill--priority-{{ p.priority | lower }}" style="width: {{ (p.count / max_pri * 100) | round }}%"></div>
+          </div>
+          <span class="bar-count">{{ p.count }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+</div>
+
+<!-- ── EMERGING ISSUES ALERT STRIP ──────────────────────────────── -->
+{% set emerging = clusters | selectattr('trend', 'equalto', 'increasing') | list %}
+{% if emerging %}
+<section class="alert-strip">
+  <div class="alert-strip-header">
+    <span class="alert-icon">⚠</span>
+    <strong>Emerging Issues Detected</strong>
+    <span class="alert-count">{{ emerging | length }} issue{{ 's' if emerging | length > 1 else '' }} increasing</span>
+  </div>
+  <div class="alert-cards">
+    {% for c in emerging %}
+      <div class="alert-card" onclick="selectCluster({{ c.id }})">
+        <div class="ac-name">{{ c.name }}</div>
+        <div class="ac-stats">
+          <span class="ac-mentions">{{ c.ticket_count }} tickets</span>
+          <span class="ac-trend">⬆ {{ '%+.0f' | format(c.pct_change) }}%</span>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

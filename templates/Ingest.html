@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Ingest Tickets — Signal{% endblock %}
+
+{% block content %}
+
+<div class="breadcrumb">
+  <a href="{{ url_for('main.index') }}">← Dashboard</a>
+  <span>/</span>
+  <span>Ingest</span>
+</div>
+
+<div class="ingest-layout">
+
+  <!-- ── INGEST FORM ──────────────────────────────────────────── -->
+  <section class="panel ingest-panel">
+    <h2 class="panel-title">Load Ticket Data</h2>
+    <p class="ingest-help">
+      Provide the path to the Kaggle <code>customer_support_tickets.csv</code> file on the server.
+      The pipeline will parse, cluster, and compute trend data automatically.
+    </p>
+
+    <form method="POST" action="{{ url_for('main.ingest') }}" class="ingest-form">
+      <div class="form-group">
+        <label class="form-label" for="csv_path">CSV File Path</label>
+        <input
+          class="form-input"
+          type="text"
+          id="csv_path"
+          name="csv_path"
+          placeholder="/path/to/customer_support_tickets.csv"
+          required
+        />
+        <span class="form-hint">Absolute or relative path to the CSV file on disk.</span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="max_rows">Max Rows to Process</label>
+        <input
+          class="form-input form-input--sm"
+          type="number"
+          id="max_rows"
+          name="max_rows"
+          value="5000"
+          min="100"
+          max="100000"
+        />
+        <span class="form-hint">Limit rows to keep ingestion fast during development.</span>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn-primary">
+          <span>▶ Run Ingestion Pipeline</span>
+        </button>
+      </div>
+    </form>
+
+    <div class="ingest-steps">
+      <h3 class="steps-title">What the pipeline does</h3>
+      <ol class="steps-list">
+        <li><strong>Seed Clusters</strong> — Ensure 12 default issue clusters exist in the DB</li>
+        <li><strong>Parse CSV</strong> — Read and validate each ticket row, skip duplicates</li>
+        <li><strong>Keyword Matching</strong> — Score each ticket against all clusters; assign best match</li>
+        <li><strong>Snapshot</strong> — Count tickets per cluster in current 24-hour window</li>
+        <li><strong>Trend Computation</strong> — Compare to prior snapshot; classify ⬆ ⬇ → ★</li>
+        <li><strong>Record Run</strong> — Log the run metadata for audit trail</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ── RUN HISTORY ──────────────────────────────────────────── -->
+  <section class="panel runs-panel">
+    <h2 class="panel-title">Run History</h2>
+    {% if recent_runs %}
+      <div class="runs-table-wrap">
+        <table class="runs-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Started</th>
+              <th>Status</th>
+              <th>Processed</th>
+              <th>New</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for run in recent_runs %}
+            <tr>
+              <td class="mono">{{ run.id }}</td>
+              <td class="mono">{{ run.started_at.strftime('%m/%d %H:%M') if run.started_at else '—' }}</td>
+              <td>
+                <span class="run-status run-status--{{ run.status }}">{{ run.status }}</span>
+              </td>
+              <td class="mono">{{ run.tickets_processed }}</td>
+              <td class="mono accent-blue">{{ run.tickets_new }}</td>
+              <td class="mono">
+                {% if run.finished_at and run.started_at %}
+                  {{ ((run.finished_at - run.started_at).total_seconds() | int) }}s
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            {% if run.error_message %}
+            <tr class="run-error-row">
+              <td colspan="6" class="run-error-msg">{{ run.error_message }}</td>
+            </tr>
+            {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">No ingestion runs yet.</div>
+    {% endif %}
+  </section>
+
+</div>
+{% endblock %}

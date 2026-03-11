@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Support Intelligence{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}" />
+</head>
+<body>
+
+  <!-- ── TOPBAR ───────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="{{ url_for('main.index') }}" class="brand">
+        <span class="brand-icon">⬡</span>
+        <span class="brand-name">SIGNAL</span>
+        <span class="brand-sub">Issue Intelligence</span>
+      </a>
+
+      <nav class="topnav">
+        <a href="{{ url_for('main.index') }}" class="nav-link {% if request.endpoint == 'main.index' %}active{% endif %}">Dashboard</a>
+        <a href="{{ url_for('main.ingest') }}" class="nav-link {% if request.endpoint == 'main.ingest' %}active{% endif %}">Ingest</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <form method="POST" action="{{ url_for('main.re_analyze') }}" style="display:inline">
+          <button type="submit" class="btn-ghost" id="reanalyze-btn" title="Re-run clustering & trend detection">
+            <span class="btn-icon">↺</span> Re-Analyze
+          </button>
+        </form>
+        <div class="status-dot" id="status-dot" title="System status"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── FLASH MESSAGES ───────────────────────────────────────── -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-container">
+        {% for category, message in messages %}
+          <div class="flash flash--{{ category }}">
+            <span>{{ message }}</span>
+            <button class="flash-close" onclick="this.parentElement.remove()">✕</button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- ── MAIN CONTENT ─────────────────────────────────────────── -->
+  <main class="main-content">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- ── FOOTER ───────────────────────────────────────────────── -->
+  <footer class="footer">
+    <span>SIGNAL • Support Ticket Intelligence</span>
+    <span id="footer-last-updated">
+      {% if last_run %}
+        Last analyzed: {{ last_run.finished_at.strftime('%b %d, %H:%M UTC') }}
+      {% else %}
+        No analysis run yet
+      {% endif %}
+    </span>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}{{ cluster.name }} — Signal{% endblock %}
+
+{% block content %}
+
+<div class="breadcrumb">
+  <a href="{{ url_for('main.index') }}">← Dashboard</a>
+  <span>/</span>
+  <span>{{ cluster.name }}</span>
+</div>
+
+<!-- ── CLUSTER HERO ─────────────────────────────────────────────── -->
+<section class="cluster-hero">
+  <div class="ch-left">
+    <span class="tag tag--{{ cluster.category | lower | replace(' ', '-') }} tag--lg">{{ cluster.category }}</span>
+    <h1 class="ch-title">{{ cluster.name }}</h1>
+    <p class="ch-desc">{{ cluster.description or '' }}</p>
+    <div class="ch-keywords">
+      {% if cluster.keywords %}
+        {% for kw in cluster.keywords.split(',')[:12] %}
+          <span class="kw-pill">{{ kw.strip() }}</span>
+        {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="ch-right">
+    <div class="ch-stat-big">
+      <div class="csb-value">{{ cluster.ticket_count() }}</div>
+      <div class="csb-label">Total Tickets</div>
+    </div>
+
+    {% if trend_summary %}
+    <div class="ch-trend-card trend-card--{{ trend_summary.trend }}">
+      <div class="tc-label">Trend</div>
+      <div class="tc-value">
+        {% if trend_summary.trend == 'increasing' %}⬆
+        {% elif trend_summary.trend == 'decreasing' %}⬇
+        {% elif trend_summary.trend == 'new' %}★
+        {% else %}→{% endif %}
+        {{ trend_summary.trend | capitalize }}
+      </div>
+      <div class="tc-windows">
+        <span>Prev: {{ trend_summary.previous_count }}</span>
+        <span>→</span>
+        <span>Now: {{ trend_summary.current_count }}</span>
+        <span class="tc-pct">{{ '%+.1f' | format(trend_summary.pct_change) }}%</span>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<!-- ── SPARKLINE ─────────────────────────────────────────────────── -->
+{% if sparkline %}
+<section class="panel spark-panel">
+  <h3 class="panel-title">Ticket Volume History (snapshots)</h3>
+  <div class="sparkline-container">
+    <canvas id="sparkline-canvas" height="80"></canvas>
+  </div>
+  <div class="spark-labels">
+    {% for s in sparkline %}
+      <span>{{ s.label }}</span>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- ── PRIORITY BREAKDOWN ───────────────────────────────────────── -->
+{% if priority_rows %}
+<section class="panel pri-panel">
+  <h3 class="panel-title">Tickets by Priority</h3>
+  <div class="bar-chart">
+    {% set max_p = priority_rows[0][1] if priority_rows else 1 %}
+    {% for priority, cnt in priority_rows %}
+      <div class="bar-row">
+        <span class="bar-label">{{ priority }}</span>
+        <div class="bar-track">
+          <div class="bar-fill bar-fill--priority-{{ priority | lower }}" style="width: {{ (cnt / max_p * 100) | round }}%"></div>
+        </div>
+        <span class="bar-count">{{ cnt }}</span>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- ── TICKETS TABLE ─────────────────────────────────────────────── -->
+<section class="panel ticket-table-panel">
+  <header class="panel-header">
+    <h3 class="panel-title">Tickets ({{ tickets.total }})</h3>
+    <span class="pagination-info">Page {{ tickets.page }} of {{ tickets.pages }}</span>
+  </header>
+
+  {% if tickets.items %}
+  <div class="ticket-table-wrap">
+    <table class="ticket-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Subject</th>
+          <th>Type</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Product</th>
+          <th>Sat.</th>
+          <th>Ingested</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets.items %}
+        <tr class="ticket-row" data-ticket-id="{{ t.ticket_id }}">
+          <td class="td-id mono">{{ t.ticket_id }}</td>
+          <td class="td-subject">
+            <div class="ts-subject">{{ t.ticket_subject }}</div>
+            <div class="ts-desc">{{ t.ticket_description[:120] }}{% if t.ticket_description|length > 120 %}…{% endif %}</div>
+          </td>
+          <td><span class="tag tag--sm">{{ t.ticket_type or '—' }}</span></td>
+          <td><span class="priority-badge priority-badge--{{ t.ticket_priority | lower if t.ticket_priority else 'unknown' }}">{{ t.ticket_priority or '—' }}</span></td>
+          <td><span class="status-badge status-badge--{{ t.ticket_status | lower | replace(' ', '-') if t.ticket_status else 'unknown' }}">{{ t.ticket_status or '—' }}</span></td>
+          <td class="td-product">{{ t.product_purchased or '—' }}</td>
+          <td class="td-sat">
+            {% if t.customer_satisfaction_rating %}
+              <span class="sat-score sat-{{ t.customer_satisfaction_rating | int }}">{{ t.customer_satisfaction_rating }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td class="mono td-date">{{ t.ingested_at.strftime('%m/%d %H:%M') if t.ingested_at else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  <div class="pagination">
+    {% if tickets.has_prev %}
+      <a class="page-btn" href="{{ url_for('main.cluster_detail', cluster_id=cluster.id, page=tickets.prev_num) }}">← Prev</a>
+    {% endif %}
+    {% for p in tickets.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if p %}
+        <a class="page-btn {% if p == tickets.page %}active{% endif %}"
+           href="{{ url_for('main.cluster_detail', cluster_id=cluster.id, page=p) }}">{{ p }}</a>
+      {% else %}
+        <span class="page-ellipsis">…</span>
+      {% endif %}
+    {% endfor %}
+    {% if tickets.has_next %}
+      <a class="page-btn" href="{{ url_for('main.cluster_detail', cluster_id=cluster.id, page=tickets.next_num) }}">Next →</a>
+    {% endif %}
+  </div>
+
+  {% else %}
+    <div class="empty-state">No tickets in this cluster yet.</div>
+  {% endif %}
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const sparklineData = {{ sparkline | tojson }};
+// Simple canvas sparkline renderer
+window.addEventListener('DOMContentLoaded', () => {
+  const canvas = document.getElementById('sparkline-canvas');
+  if (!canvas || !sparklineData.length) return;
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.parentElement.offsetWidth;
+  const W = canvas.width, H = canvas.height;
+  const counts = sparklineData.map(s => s.count);
+  const maxVal = Math.max(...counts, 1);
+  const minVal = Math.min(...counts);
+  const pad = 20;
+  const xStep = (W - pad * 2) / Math.max(counts.length - 1, 1);
+
+  // Draw grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad + (H - pad * 2) * (i / 4);
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+  }
+
+  // Draw line
+  ctx.strokeStyle = '#4af2a1';
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  counts.forEach((c, i) => {
+    const x = pad + i * xStep;
+    const y = pad + (H - pad * 2) * (1 - (c - minVal) / Math.max(maxVal - minVal, 1));
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Fill area
+  ctx.fillStyle = 'rgba(74,242,161,0.07)';
+  ctx.beginPath();
+  counts.forEach((c, i) => {
+    const x = pad + i * xStep;
+    const y = pad + (H - pad * 2) * (1 - (c - minVal) / Math.max(maxVal - minVal, 1));
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.lineTo(pad + (counts.length - 1) * xStep, H - pad);
+  ctx.lineTo(pad, H - pad);
+  ctx.closePath();
+  ctx.fill();
+
+  // Dots
+  ctx.fillStyle = '#4af2a1';
+  counts.forEach((c, i) => {
+    const x = pad + i * xStep;
+    const y = pad + (H - pad * 2) * (1 - (c - minVal) / Math.max(maxVal - minVal, 1));
+    ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+  });
+});
+</script>
+{% endblock %}
